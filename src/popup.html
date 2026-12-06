@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>B站分P无缝连播</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="panel">
+    <header class="header">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="28" height="28">
+            <defs>
+              <linearGradient id="bspGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#FF80A6" />
+                <stop offset="100%" stop-color="#FB7299" />
+              </linearGradient>
+            </defs>
+            <rect x="0" y="0" width="28" height="28" rx="7" fill="url(#bspGrad)" />
+            <rect x="9.2" y="6.6" width="13.4" height="9.8" rx="2" fill="#FFFFFF" fill-opacity="0.46" />
+            <rect x="4.8" y="10.4" width="14.8" height="11.0" rx="2.4" fill="url(#bspGrad)" />
+            <rect x="5.3" y="11.0" width="13.7" height="10.0" rx="1.8" fill="#FFFFFF" />
+            <path d="M10.7 13.8L14.2 16.0L10.7 18.2Z" fill="#FB7299" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="title-row">
+            <h1>B站分P无缝连播</h1>
+            <span class="ver-pill">v1.0.0</span>
+          </div>
+          <p class="subtitle">分P · 合集选集 自动无感接力</p>
+        </div>
+      </div>
+      <label class="switch" title="启用或暂停插件">
+        <input type="checkbox" id="enabledToggle" checked />
+        <span class="slider"></span>
+      </label>
+    </header>
+
+    <section class="status-card" id="statusBox">
+      <div class="status-top">
+        <span class="section-label">当前状态</span>
+        <span class="badge" id="statusBadge">检测中</span>
+      </div>
+      <div class="status-main" id="statusMain">
+        <span class="bv-text" id="bvText">等待识别视频</span>
+        <span class="part-pill" id="partPill" hidden></span>
+      </div>
+      <div class="status-sub" id="statusDetail">请在 B 站分P或合集视频页打开面板</div>
+      <div class="handoff-chip" id="lastHandoffChip" hidden></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span class="section-label">切换模式</span>
+      </div>
+      <div class="segmented" id="modeSegmented">
+        <button type="button" class="seg-btn active" data-mode="seamless">
+          <span class="seg-title">无缝热备</span>
+          <span class="seg-desc">双视频接力，音画不断</span>
+        </button>
+        <button type="button" class="seg-btn" data-mode="freeze">
+          <span class="seg-title">稳健去黑屏</span>
+          <span class="seg-desc">预缓存 + 冻结帧过渡</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="range-head">
+        <span class="section-label">提前预热时间</span>
+        <span class="value-pill" id="leadValue">30s</span>
+      </div>
+      <input type="range" id="leadSlider" min="10" max="45" step="1" value="30" />
+      <p class="hint">当前集剩余该时间时开始后台拉取下一集流地址</p>
+    </section>
+
+    <section class="card prefs-card">
+      <label class="pref-row">
+        <div class="pref-copy">
+          <span class="pref-title">画面左上角显示接力状态条</span>
+          <span class="pref-sub">方便观察预载与无缝切换时机</span>
+        </div>
+        <span class="mini-switch">
+          <input type="checkbox" id="showBadgeToggle" />
+          <span class="mini-slider"></span>
+        </span>
+      </label>
+      <div class="divider"></div>
+      <label class="pref-row">
+        <div class="pref-copy">
+          <span class="pref-title">控制台输出调试日志 ([BSP])</span>
+          <span class="pref-sub">排查异常时在 F12 Console 查看</span>
+        </div>
+        <span class="mini-switch">
+          <input type="checkbox" id="debugToggle" />
+          <span class="mini-slider"></span>
+        </span>
+      </label>
+    </section>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
