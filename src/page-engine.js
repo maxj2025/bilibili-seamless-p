@@ -36,6 +36,8 @@
 
   var activeVideo = null;
   var wrapObserver = null;
+  var toastWrap = null;
+  var toastObserver = null;
   var overlayRoot = null;
   var standbyVideo = null;
   var standbyObjectUrl = '';
@@ -47,6 +49,11 @@
   var rvfcHandle = null;
   var lastFrameDrawAt = 0;
   var lastFreezeCaptureAt = 0;
+  var lastPointerMoveAt = 0;
+  var lastPointerPos = null;
+  var cursorLockActive = false;
+  var cursorLockAnchor = null;
+  var cursorLockTarget = null;
 
   var handoff = {
     active: false,
@@ -271,6 +278,103 @@
     return document.body || document.documentElement;
   }
 
+  function getPlayerContainer() {
+    return (
+      document.querySelector('.bpx-player-container') ||
+      document.fullscreenElement ||
+      getVideoWrap()
+    );
+  }
+
+  function releaseCursorLock() {
+    if (!cursorLockActive && !cursorLockTarget) return;
+    cursorLockActive = false;
+    cursorLockAnchor = null;
+    if (document.documentElement) {
+      try { document.documentElement.classList.remove('bsp-hide-cursor'); } catch (_) {}
+    }
+    if (cursorLockTarget) {
+      try { cursorLockTarget.classList.remove('bsp-hide-cursor'); } catch (_) {}
+      cursorLockTarget = null;
+    }
+    if (overlayRoot) {
+      try { overlayRoot.classList.remove('bsp-hide-cursor'); } catch (_) {}
+    }
+  }
+
+  function engageCursorLock() {
+    var container = getPlayerContainer();
+    if (!container) return;
+    if (cursorLockTarget && cursorLockTarget !== container) {
+      try { cursorLockTarget.classList.remove('bsp-hide-cursor'); } catch (_) {}
+    }
+    cursorLockTarget = container;
+    cursorLockActive = true;
+    cursorLockAnchor = lastPointerPos ? { x: lastPointerPos.x, y: lastPointerPos.y } : null;
+    if (document.documentElement) {
+      document.documentElement.classList.add('bsp-hide-cursor');
+    }
+    container.classList.add('bsp-hide-cursor');
+    if (overlayRoot) overlayRoot.classList.add('bsp-hide-cursor');
+  }
+
+  function detectCursorHiddenState(reason) {
+    var container = getPlayerContainer();
+    var hasNoCursorClass = Boolean(container && container.classList && container.classList.contains('bpx-state-no-cursor'));
+    var ctrlHidden = Boolean(container && typeof container.getAttribute === 'function' && container.getAttribute('data-ctrl-hidden') === 'true');
+    var screenMode = (container && typeof container.getAttribute === 'function') ? (container.getAttribute('data-screen') || '') : '';
+    var immersive = Boolean(document.fullscreenElement || screenMode === 'full' || screenMode === 'web');
+    var computedCursor = '';
+    try {
+      var probe = getVideoWrap() || container;
+      if (probe) computedCursor = getComputedStyle(probe).cursor || '';
+    } catch (_) {}
+    var idleMs = lastPointerMoveAt > 0 ? (Date.now() - lastPointerMoveAt) : Infinity;
+    return H.shouldPreserveHiddenCursor({
+      reason: reason,
+      hasNoCursorClass: hasNoCursorClass,
+      ctrlHidden: ctrlHidden,
+      computedCursor: computedCursor,
+      immersive: immersive,
+      idleMs: idleMs
+    });
+  }
+
+  function installPointerActivityTracker() {
+    var onMove = function (ev) {
+      var cur = {
+        x: ev.clientX,
+        y: ev.clientY,
+        dx: typeof ev.movementX === 'number' ? ev.movementX : 0,
+        dy: typeof ev.movementY === 'number' ? ev.movementY : 0
+      };
+      if (cursorLockActive) {
+        if (!cursorLockAnchor) {
+          cursorLockAnchor = { x: cur.x, y: cur.y };
+        }
+        if (H.isRealPointerMovement(cursorLockAnchor, cur, 3)) {
+          lastPointerMoveAt = Date.now();
+          lastPointerPos = { x: cur.x, y: cur.y };
+          releaseCursorLock();
+        }
+        return;
+      }
+      lastPointerMoveAt = Date.now();
+      lastPointerPos = { x: cur.x, y: cur.y };
+    };
+    var onActiveInput = function () {
+      lastPointerMoveAt = Date.now();
+      if (cursorLockActive) releaseCursorLock();
+    };
+    document.addEventListener('mousemove', onMove, { passive: true, capture: true });
+    document.addEventListener('pointerdown', onActiveInput, { passive: true, capture: true });
+    document.addEventListener('wheel', onActiveInput, { passive: true, capture: true });
+    window.addEventListener('blur', releaseCursorLock);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) releaseCursorLock();
+    });
+  }
+
   function getVideoWrap() {
     return document.querySelector('.bpx-player-video-wrap');
   }
@@ -374,6 +478,7 @@
     var root = ensureOverlay();
     syncOverlayRect();
     if (root) {
+      if (cursorLockActive) root.classList.add('bsp-hide-cursor');
       root.classList.add('bsp-showing');
       safeShowPopover(root);
     }
@@ -1022,6 +1127,10 @@
     // Only capture if we don't already have a clean recent frame; never overwrite with blank
     captureFreezeFrame(v, false);
 
+    if (detectCursorHiddenState(reason)) {
+      engageCursorLock();
+    }
+
     handoff.active = true;
     handoff.startedAt = Date.now();
     handoff.targetBvid = targetItem.bvid || currentBvid;
@@ -1038,6 +1147,7 @@
     var root = ensureOverlay();
     syncOverlayRect();
     if (root) {
+      if (cursorLockActive) root.classList.add('bsp-hide-cursor');
       root.classList.add('bsp-showing');
       safeShowPopover(root);
     }
@@ -1475,17 +1585,55 @@
     return null;
   }
 
+  function syncUpcomingToasts() {
+    var shouldHide = Boolean(settings.enabled && settings.hideUpcomingToast);
+    var root = (toastWrap && toastWrap.isConnected)
+      ? toastWrap
+      : document.querySelector('.bpx-player-toast-wrap');
+    if (!root) return;
+    var items = root.querySelectorAll('.bpx-player-toast-item');
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      var match = shouldHide && H.isUpcomingPlayToastText(item.textContent || '');
+      if (match) {
+        if (!item.classList.contains('bsp-hidden-toast')) {
+          item.classList.add('bsp-hidden-toast');
+          item.style.setProperty('display', 'none', 'important');
+        }
+      } else if (item.classList.contains('bsp-hidden-toast')) {
+        item.classList.remove('bsp-hidden-toast');
+        item.style.removeProperty('display');
+      }
+    }
+  }
+
+  function bindToastWrap(el) {
+    if (!el || el === toastWrap) return;
+    toastWrap = el;
+    if (toastObserver) toastObserver.disconnect();
+    toastObserver = new MutationObserver(syncUpcomingToasts);
+    toastObserver.observe(el, { childList: true, subtree: true, characterData: true });
+    syncUpcomingToasts();
+  }
+
   function startDomObserver() {
     var domScanTimer = null;
     var check = function () {
-      if (activeVideo && activeVideo.isConnected) return;
-      var v = findNativeVideo();
-      if (v && v !== activeVideo) {
-        bindVideoElement(v);
+      if (!activeVideo || !activeVideo.isConnected) {
+        var v = findNativeVideo();
+        if (v && v !== activeVideo) {
+          bindVideoElement(v);
+        }
+      }
+      if (!toastWrap || !toastWrap.isConnected) {
+        var tw = document.querySelector('.bpx-player-toast-wrap');
+        if (tw) {
+          bindToastWrap(tw);
+        }
       }
     };
     var scheduleCheck = function () {
-      if (activeVideo && activeVideo.isConnected) return;
+      if (activeVideo && activeVideo.isConnected && toastWrap && toastWrap.isConnected) return;
       if (domScanTimer) return;
       domScanTimer = setTimeout(function () {
         domScanTimer = null;
@@ -1622,7 +1770,9 @@
     if (ev.source !== window || !ev.data || typeof ev.data !== 'object') return;
     if (ev.data.type === 'BSP_SETTINGS_UPDATE') {
       settings = H.normalizeSettings(ev.data.settings);
+      syncUpcomingToasts();
       if (!settings.enabled) {
+        releaseCursorLock();
         cleanupHandoff();
         resetPreloadState();
         setStatus('disabled', '插件已暂停');
@@ -1655,12 +1805,14 @@
   });
 
   window.addEventListener('beforeunload', function () {
+    releaseCursorLock();
     cleanupHandoff();
   });
 
   // ---------- Boot ----------
   hookHistoryNavigation();
   installCaptureLifecycleListeners();
+  installPointerActivityTracker();
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () {
       startDomObserver();

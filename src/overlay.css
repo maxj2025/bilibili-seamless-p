@@ -73,3 +73,22 @@
 .bsp-debug-pill.bsp-pill-visible {
   display: block;
 }
+
+.bpx-player-toast-wrap .bsp-hidden-toast,
+.bsp-hidden-toast {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.bpx-player-toast-row:has(> .bsp-hidden-toast):not(:has(> .bpx-player-toast-item:not(.bsp-hidden-toast))) {
+  display: none !important;
+}
+
+html.bsp-hide-cursor,
+html.bsp-hide-cursor *,
+.bsp-hide-cursor,
+.bsp-hide-cursor * {
+  cursor: none !important;
+}

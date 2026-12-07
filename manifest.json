@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "B站分P无缝连播",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "预加载B站分P及合集选集下一集，通过热备接力与冻结帧消除切集黑屏",
   "permissions": [
     "storage",

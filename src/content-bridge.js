@@ -7,6 +7,7 @@
     preloadLeadSeconds: 30,
     bufferLeadSeconds: 15,
     hideLoadingOverlay: true,
+    hideUpcomingToast: true,
     showBadge: false,
     debug: false
   };

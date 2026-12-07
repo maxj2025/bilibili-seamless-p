@@ -7,6 +7,7 @@
     preloadLeadSeconds: 30,
     bufferLeadSeconds: 15,
     hideLoadingOverlay: true,
+    hideUpcomingToast: true,
     showBadge: false,
     debug: false
   };
@@ -28,9 +29,43 @@
       preloadLeadSeconds: Math.round(lead),
       bufferLeadSeconds: Math.min(Math.round(bufLead), Math.round(lead)),
       hideLoadingOverlay: s.hideLoadingOverlay !== false,
+      hideUpcomingToast: s.hideUpcomingToast !== false,
       showBadge: Boolean(s.showBadge),
       debug: Boolean(s.debug)
     };
+  }
+
+  function isUpcomingPlayToastText(text) {
+    if (typeof text !== 'string') return false;
+    var trimmed = text.trim();
+    if (!trimmed) return false;
+    return /即将(?:为您|自动)?播放/.test(trimmed);
+  }
+
+  function shouldPreserveHiddenCursor(ctx) {
+    if (!ctx || typeof ctx !== 'object') return false;
+    if (ctx.reason !== 'ended') return false;
+    if (ctx.hasNoCursorClass || ctx.ctrlHidden || ctx.computedCursor === 'none') {
+      return true;
+    }
+    if (ctx.immersive && Number.isFinite(ctx.idleMs) && ctx.idleMs >= 2500) {
+      return true;
+    }
+    return false;
+  }
+
+  function isRealPointerMovement(anchor, current, threshold) {
+    var minDist = (Number.isFinite(threshold) && threshold > 0) ? threshold : 3;
+    if (!current || !Number.isFinite(current.x) || !Number.isFinite(current.y)) {
+      return false;
+    }
+    if (Number.isFinite(current.dx) && Number.isFinite(current.dy)) {
+      if (Math.hypot(current.dx, current.dy) >= minDist) return true;
+    }
+    if (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)) {
+      return false;
+    }
+    return Math.hypot(current.x - anchor.x, current.y - anchor.y) >= minDist;
   }
 
   function parseVideoUrl(href) {
@@ -534,7 +569,10 @@
     parseSidxBox: parseSidxBox,
     getTrackUrls: getTrackUrls,
     selectDashTracks: selectDashTracks,
-    formatQualityLabel: formatQualityLabel
+    formatQualityLabel: formatQualityLabel,
+    isUpcomingPlayToastText: isUpcomingPlayToastText,
+    shouldPreserveHiddenCursor: shouldPreserveHiddenCursor,
+    isRealPointerMovement: isRealPointerMovement
   };
 
   root.__BSP_HELPERS__ = api;

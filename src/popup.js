@@ -7,6 +7,7 @@
     preloadLeadSeconds: 30,
     bufferLeadSeconds: 15,
     hideLoadingOverlay: true,
+    hideUpcomingToast: true,
     showBadge: false,
     debug: false
   };
@@ -14,6 +15,7 @@
   var enabledToggle = document.getElementById('enabledToggle');
   var leadSlider = document.getElementById('leadSlider');
   var leadValue = document.getElementById('leadValue');
+  var hideUpcomingToastToggle = document.getElementById('hideUpcomingToastToggle');
   var showBadgeToggle = document.getElementById('showBadgeToggle');
   var debugToggle = document.getElementById('debugToggle');
   var segButtons = document.querySelectorAll('.seg-btn');
@@ -39,6 +41,7 @@
     leadSlider.value = String(currentSettings.preloadLeadSeconds);
     leadValue.textContent = currentSettings.preloadLeadSeconds + 's';
     updateSliderTrack(currentSettings.preloadLeadSeconds);
+    hideUpcomingToastToggle.checked = currentSettings.hideUpcomingToast !== false;
     showBadgeToggle.checked = Boolean(currentSettings.showBadge);
     debugToggle.checked = Boolean(currentSettings.debug);
 
@@ -141,6 +144,10 @@
 
   leadSlider.addEventListener('change', function () {
     savePatch({ preloadLeadSeconds: Number(leadSlider.value) });
+  });
+
+  hideUpcomingToastToggle.addEventListener('change', function () {
+    savePatch({ hideUpcomingToast: hideUpcomingToastToggle.checked });
   });
 
   showBadgeToggle.addEventListener('change', function () {

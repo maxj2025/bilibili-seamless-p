@@ -356,3 +356,35 @@ test('selectDashTracks matches preferred qn, closest height, and codec support',
   });
   assert.equal(selFallback.qn, 112);
 });
+
+test('isUpcomingPlayToastText matches only auto-next upcoming-play toasts', () => {
+  assert.equal(helpers.isUpcomingPlayToastText('即将播放 2.4'), true);
+  assert.equal(helpers.isUpcomingPlayToastText('  即将为您播放：第二集  '), true);
+  assert.equal(helpers.isUpcomingPlayToastText('即将自动播放 P3'), true);
+  assert.equal(helpers.isUpcomingPlayToastText('已为您切换至 1080P 高清'), false);
+  assert.equal(helpers.isUpcomingPlayToastText('已定位至上次观看位置'), false);
+  assert.equal(helpers.isUpcomingPlayToastText(''), false);
+  assert.equal(helpers.isUpcomingPlayToastText(null), false);
+});
+
+test('normalizeSettings defaults hideUpcomingToast to true and respects false', () => {
+  assert.equal(helpers.normalizeSettings({}).hideUpcomingToast, true);
+  assert.equal(helpers.normalizeSettings({ hideUpcomingToast: false }).hideUpcomingToast, false);
+});
+
+test('shouldPreserveHiddenCursor only triggers on auto-ended when cursor was hidden or idle in immersive mode', () => {
+  assert.equal(helpers.shouldPreserveHiddenCursor({ reason: 'manual', hasNoCursorClass: true }), false);
+  assert.equal(helpers.shouldPreserveHiddenCursor({ reason: 'ended', hasNoCursorClass: true }), true);
+  assert.equal(helpers.shouldPreserveHiddenCursor({ reason: 'ended', ctrlHidden: true }), true);
+  assert.equal(helpers.shouldPreserveHiddenCursor({ reason: 'ended', computedCursor: 'none' }), true);
+  assert.equal(helpers.shouldPreserveHiddenCursor({ reason: 'ended', immersive: true, idleMs: 3000 }), true);
+  assert.equal(helpers.shouldPreserveHiddenCursor({ reason: 'ended', immersive: true, idleMs: 800 }), false);
+  assert.equal(helpers.shouldPreserveHiddenCursor({ reason: 'ended', immersive: false, idleMs: 5000 }), false);
+});
+
+test('isRealPointerMovement ignores synthetic zero-delta moves and wakes on real movement', () => {
+  assert.equal(helpers.isRealPointerMovement({ x: 500, y: 300 }, { x: 500, y: 300, dx: 0, dy: 0 }, 3), false);
+  assert.equal(helpers.isRealPointerMovement({ x: 500, y: 300 }, { x: 501, y: 301, dx: 1, dy: 1 }, 3), false);
+  assert.equal(helpers.isRealPointerMovement({ x: 500, y: 300 }, { x: 503, y: 301, dx: 3, dy: 1 }, 3), true);
+  assert.equal(helpers.isRealPointerMovement(null, { x: 500, y: 300, dx: 4, dy: 0 }, 3), true);
+});
