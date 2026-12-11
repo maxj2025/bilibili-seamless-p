@@ -388,3 +388,58 @@ test('isRealPointerMovement ignores synthetic zero-delta moves and wakes on real
   assert.equal(helpers.isRealPointerMovement({ x: 500, y: 300 }, { x: 503, y: 301, dx: 3, dy: 1 }, 3), true);
   assert.equal(helpers.isRealPointerMovement(null, { x: 500, y: 300, dx: 4, dy: 0 }, 3), true);
 });
+
+test('isCancelAutoplayButtonText matches only cancel-autoplay button labels', () => {
+  assert.equal(helpers.isCancelAutoplayButtonText('取消连播'), true);
+  assert.equal(helpers.isCancelAutoplayButtonText('  取消自动连播  '), true);
+  assert.equal(helpers.isCancelAutoplayButtonText('取消播放'), true);
+  assert.equal(helpers.isCancelAutoplayButtonText('相关推荐 取消连播 史上最被过誉的作品'), false);
+  assert.equal(helpers.isCancelAutoplayButtonText('重播'), false);
+  assert.equal(helpers.isCancelAutoplayButtonText(''), false);
+  assert.equal(helpers.isCancelAutoplayButtonText(null), false);
+});
+
+test('shouldBlockRecommendAutoplay only activates at end of playlist when enabled', () => {
+  assert.equal(helpers.normalizeSettings({}).preventRecommendAutoplay, true);
+  assert.equal(helpers.normalizeSettings({ preventRecommendAutoplay: false }).preventRecommendAutoplay, false);
+  assert.equal(
+    helpers.shouldBlockRecommendAutoplay({
+      enabled: true,
+      preventRecommendAutoplay: true,
+      hasNextItem: false,
+      loop: false,
+      handoffActive: false
+    }),
+    true
+  );
+  assert.equal(
+    helpers.shouldBlockRecommendAutoplay({
+      enabled: true,
+      preventRecommendAutoplay: true,
+      hasNextItem: true,
+      loop: false,
+      handoffActive: false
+    }),
+    false
+  );
+  assert.equal(
+    helpers.shouldBlockRecommendAutoplay({
+      enabled: true,
+      preventRecommendAutoplay: false,
+      hasNextItem: false,
+      loop: false,
+      handoffActive: false
+    }),
+    false
+  );
+  assert.equal(
+    helpers.shouldBlockRecommendAutoplay({
+      enabled: true,
+      preventRecommendAutoplay: true,
+      hasNextItem: false,
+      loop: true,
+      handoffActive: false
+    }),
+    false
+  );
+});

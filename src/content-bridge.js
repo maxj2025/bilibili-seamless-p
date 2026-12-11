@@ -8,6 +8,7 @@
     bufferLeadSeconds: 15,
     hideLoadingOverlay: true,
     hideUpcomingToast: true,
+    preventRecommendAutoplay: true,
     showBadge: false,
     debug: false
   };

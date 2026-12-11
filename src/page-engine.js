@@ -38,6 +38,9 @@
   var wrapObserver = null;
   var toastWrap = null;
   var toastObserver = null;
+  var recommendBlockerObserver = null;
+  var recommendBlockerTimers = [];
+  var recommendBlockerClicks = 0;
   var overlayRoot = null;
   var standbyVideo = null;
   var standbyObjectUrl = '';
@@ -550,6 +553,7 @@
   }
 
   function resetPreloadState() {
+    disarmRecommendAutoplayBlocker();
     if (handoff.active) return;
     preloadKey = '';
     preloadFetchedAt = 0;
@@ -1079,11 +1083,137 @@
     }
   }
 
+  function isElementVisible(el) {
+    if (!el || !el.isConnected) return false;
+    var st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) <= 0.05) {
+      return false;
+    }
+    var rects = typeof el.getClientRects === 'function' ? el.getClientRects() : null;
+    return !rects || rects.length > 0;
+  }
+
   function isEndingPanelVisible() {
     var ending = document.querySelector('.bpx-player-ending-wrap');
     if (!ending) return false;
     var st = getComputedStyle(ending);
     return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.1;
+  }
+
+  function findCancelRecommendButton() {
+    var ending = document.querySelector('.bpx-player-ending-wrap');
+    if (!ending || !isEndingPanelVisible()) return null;
+
+    var directSelectors = [
+      '.bpx-player-ending-related-item-cancel',
+      '.bpx-player-ending-panel .bpx-player-ending-related-item-cancel',
+      '[class*="ending"][class*="cancel"]'
+    ];
+    for (var i = 0; i < directSelectors.length; i++) {
+      var direct = ending.querySelector(directSelectors[i]);
+      if (direct && isElementVisible(direct)) {
+        return direct;
+      }
+    }
+
+    var candidates = ending.querySelectorAll('button, a, span, div');
+    for (var j = 0; j < candidates.length; j++) {
+      var el = candidates[j];
+      if (!el || el.children.length > 1) continue;
+      if (!isElementVisible(el)) continue;
+      if (H.isCancelAutoplayButtonText(el.textContent || '')) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function disarmRecommendAutoplayBlocker() {
+    if (recommendBlockerObserver) {
+      try { recommendBlockerObserver.disconnect(); } catch (_) {}
+      recommendBlockerObserver = null;
+    }
+    for (var i = 0; i < recommendBlockerTimers.length; i++) {
+      clearTimeout(recommendBlockerTimers[i]);
+    }
+    recommendBlockerTimers = [];
+    recommendBlockerClicks = 0;
+  }
+
+  function tryCancelRecommendAutoplay() {
+    if (!currentBvid) return false;
+    if (!H.shouldBlockRecommendAutoplay({
+      enabled: settings.enabled,
+      preventRecommendAutoplay: settings.preventRecommendAutoplay,
+      hasNextItem: Boolean(nextItemInfo),
+      loop: isLoopEnabled(activeVideo),
+      handoffActive: handoff.active
+    })) {
+      return false;
+    }
+    var btn = findCancelRecommendButton();
+    if (!btn) return false;
+    try {
+      btn.click();
+      recommendBlockerClicks += 1;
+      log('已自动取消播完后的推荐连播 (第' + recommendBlockerClicks + '次)');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function armRecommendAutoplayBlocker() {
+    disarmRecommendAutoplayBlocker();
+    if (!currentBvid) return;
+    if (!H.shouldBlockRecommendAutoplay({
+      enabled: settings.enabled,
+      preventRecommendAutoplay: settings.preventRecommendAutoplay,
+      hasNextItem: Boolean(nextItemInfo),
+      loop: isLoopEnabled(activeVideo),
+      handoffActive: handoff.active
+    })) {
+      return;
+    }
+
+    var attempt = function () {
+      if (recommendBlockerClicks >= 3) {
+        disarmRecommendAutoplayBlocker();
+        return;
+      }
+      if (tryCancelRecommendAutoplay()) {
+        var verifyTimer = setTimeout(function () {
+          if (!findCancelRecommendButton()) {
+            disarmRecommendAutoplayBlocker();
+          } else if (recommendBlockerClicks < 3) {
+            tryCancelRecommendAutoplay();
+          }
+        }, 250);
+        recommendBlockerTimers.push(verifyTimer);
+      }
+    };
+
+    attempt();
+
+    var observeRoot =
+      document.querySelector('.bpx-player-container') ||
+      document.querySelector('#bilibili-player') ||
+      document.body;
+    if (observeRoot) {
+      recommendBlockerObserver = new MutationObserver(attempt);
+      recommendBlockerObserver.observe(observeRoot, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'style']
+      });
+    }
+
+    var retryDelays = [120, 350, 750, 1400, 2400];
+    for (var i = 0; i < retryDelays.length; i++) {
+      recommendBlockerTimers.push(setTimeout(attempt, retryDelays[i]));
+    }
+    recommendBlockerTimers.push(setTimeout(disarmRecommendAutoplayBlocker, 6000));
   }
 
   function getBufferedEndFor(video, time) {
@@ -1561,6 +1691,7 @@
     if (activeVideo) {
       activeVideo.removeEventListener('timeupdate', evaluatePreload);
       activeVideo.removeEventListener('seeked', evaluatePreload);
+      activeVideo.removeEventListener('play', disarmRecommendAutoplayBlocker);
     }
     if (rvfcHandle && activeVideo && typeof activeVideo.cancelVideoFrameCallback === 'function') {
       try { activeVideo.cancelVideoFrameCallback(rvfcHandle); } catch (_) {}
@@ -1569,6 +1700,7 @@
     activeVideo = video;
     video.addEventListener('timeupdate', evaluatePreload);
     video.addEventListener('seeked', evaluatePreload);
+    video.addEventListener('play', disarmRecommendAutoplayBlocker);
     log('已绑定播放器 <video>');
     evaluatePreload();
   }
@@ -1668,9 +1800,13 @@
   // Capture-phase listeners run BEFORE Bilibili's own video listeners tear down the source
   function installCaptureLifecycleListeners() {
     document.addEventListener('ended', function (ev) {
-      if (!settings.enabled || handoff.active || !nextItemInfo) return;
+      if (!settings.enabled || handoff.active) return;
       if (!ev.target || ev.target !== activeVideo) return;
-      beginHandoff('ended', nextItemInfo);
+      if (nextItemInfo) {
+        beginHandoff('ended', nextItemInfo);
+      } else {
+        armRecommendAutoplayBlocker();
+      }
     }, true);
 
     document.addEventListener('emptied', function (ev) {
@@ -1772,11 +1908,15 @@
       settings = H.normalizeSettings(ev.data.settings);
       syncUpcomingToasts();
       if (!settings.enabled) {
+        disarmRecommendAutoplayBlocker();
         releaseCursorLock();
         cleanupHandoff();
         resetPreloadState();
         setStatus('disabled', '插件已暂停');
       } else {
+        if (!settings.preventRecommendAutoplay) {
+          disarmRecommendAutoplayBlocker();
+        }
         updateDebugPill();
         refreshPageContext();
       }
@@ -1805,6 +1945,7 @@
   });
 
   window.addEventListener('beforeunload', function () {
+    disarmRecommendAutoplayBlocker();
     releaseCursorLock();
     cleanupHandoff();
   });

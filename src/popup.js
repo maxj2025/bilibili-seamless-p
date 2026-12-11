@@ -8,6 +8,7 @@
     bufferLeadSeconds: 15,
     hideLoadingOverlay: true,
     hideUpcomingToast: true,
+    preventRecommendAutoplay: true,
     showBadge: false,
     debug: false
   };
@@ -15,6 +16,7 @@
   var enabledToggle = document.getElementById('enabledToggle');
   var leadSlider = document.getElementById('leadSlider');
   var leadValue = document.getElementById('leadValue');
+  var preventRecommendAutoplayToggle = document.getElementById('preventRecommendAutoplayToggle');
   var hideUpcomingToastToggle = document.getElementById('hideUpcomingToastToggle');
   var showBadgeToggle = document.getElementById('showBadgeToggle');
   var debugToggle = document.getElementById('debugToggle');
@@ -41,6 +43,7 @@
     leadSlider.value = String(currentSettings.preloadLeadSeconds);
     leadValue.textContent = currentSettings.preloadLeadSeconds + 's';
     updateSliderTrack(currentSettings.preloadLeadSeconds);
+    preventRecommendAutoplayToggle.checked = currentSettings.preventRecommendAutoplay !== false;
     hideUpcomingToastToggle.checked = currentSettings.hideUpcomingToast !== false;
     showBadgeToggle.checked = Boolean(currentSettings.showBadge);
     debugToggle.checked = Boolean(currentSettings.debug);
@@ -144,6 +147,10 @@
 
   leadSlider.addEventListener('change', function () {
     savePatch({ preloadLeadSeconds: Number(leadSlider.value) });
+  });
+
+  preventRecommendAutoplayToggle.addEventListener('change', function () {
+    savePatch({ preventRecommendAutoplay: preventRecommendAutoplayToggle.checked });
   });
 
   hideUpcomingToastToggle.addEventListener('change', function () {

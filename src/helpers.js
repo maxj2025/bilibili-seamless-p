@@ -8,6 +8,7 @@
     bufferLeadSeconds: 15,
     hideLoadingOverlay: true,
     hideUpcomingToast: true,
+    preventRecommendAutoplay: true,
     showBadge: false,
     debug: false
   };
@@ -30,9 +31,28 @@
       bufferLeadSeconds: Math.min(Math.round(bufLead), Math.round(lead)),
       hideLoadingOverlay: s.hideLoadingOverlay !== false,
       hideUpcomingToast: s.hideUpcomingToast !== false,
+      preventRecommendAutoplay: s.preventRecommendAutoplay !== false,
       showBadge: Boolean(s.showBadge),
       debug: Boolean(s.debug)
     };
+  }
+
+  function isCancelAutoplayButtonText(text) {
+    if (typeof text !== 'string') return false;
+    var trimmed = text.trim();
+    if (!trimmed || trimmed.length > 16) return false;
+    return /^取消(?:自动)?(?:连播|播放)$/.test(trimmed);
+  }
+
+  function shouldBlockRecommendAutoplay(ctx) {
+    if (!ctx || typeof ctx !== 'object') return false;
+    return Boolean(
+      ctx.enabled &&
+      ctx.preventRecommendAutoplay &&
+      !ctx.hasNextItem &&
+      !ctx.loop &&
+      !ctx.handoffActive
+    );
   }
 
   function isUpcomingPlayToastText(text) {
@@ -571,6 +591,8 @@
     selectDashTracks: selectDashTracks,
     formatQualityLabel: formatQualityLabel,
     isUpcomingPlayToastText: isUpcomingPlayToastText,
+    isCancelAutoplayButtonText: isCancelAutoplayButtonText,
+    shouldBlockRecommendAutoplay: shouldBlockRecommendAutoplay,
     shouldPreserveHiddenCursor: shouldPreserveHiddenCursor,
     isRealPointerMovement: isRealPointerMovement
   };
